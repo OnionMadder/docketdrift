@@ -3,6 +3,23 @@
 Snapshot 2026-08-16. Prioritized. Each item says what it is, why it matters,
 and roughly how big. "Onion" items need the member panel or are editorial.
 
+**✅ FIXED 2026-12-15 — 11% of state landing loads took over 3s.** The
+hourly `precompute_explore_tags` deleted each state's landing caches, then
+spent ~2 min per state on tag counts before rebuilding them, so readers paid
+a 3-10s rebuild (clustered at :30-:32); the 2h TTL had also let the AZ/MN
+hero bands and the apex band expire. Now landing caches refresh in place in
+the first ~25s of the run, TTL 24h (`c0f1d99`). During a full warm run, 1
+of 80 landing probes went over 3s (NH 3.3s). **Confirm in a day or two:**
+landing p95 from the access log should sit near the rest of the site.
+
+**★ OPEN 2026-12-15 — the explore-tags cloud is nearly empty.** Its
+FULLTEXT counts now mostly time out: the 120s/state budget yields 0-3 of 20
+tags per state (MN: 0). The whole warmer runs ~600s, at NFSN's ~10-min
+scheduled-task cull, so phase 2 may be killed (harmless to pages now:
+the cloud is read-only on the request path). Needs a cheaper sizing
+method, e.g. counts from applied `TagSuggestion`/tag rows instead of
+FULLTEXT, or a much smaller per-tag bound. Unmeasured beyond this.
+
 **✅ FIXED 2026-11-16 — the weekly cron died silently every run from
 2026-10-17.** The derive phase added on 10-16 pushed `cron-ingest.sh` past
 NFSN's ~10-min cull, so `.derive_cursor` sat at 489842 for a month (203
