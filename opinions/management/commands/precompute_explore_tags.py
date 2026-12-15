@@ -118,16 +118,13 @@ class Command(BaseCommand):
                     "  apex band: SKIPPED (a live state has no histogram)"
                 ))
 
-        # PHASE 2: the explore-tags cloud -- the slow part (a 120s budget
-        # per state). Its cache is read-only on the request path, so this
-        # phase can never slow a page; at worst the cloud is thin.
+        # PHASE 2: the explore-tags cloud. Since 2026-12-15 this reads the
+        # stored ExploreTagCount totals (count_explore_tags keeps them
+        # current), so it is a ~20-row query per state, not 20 FULLTEXT
+        # phrase COUNTs that timed out.
         for s in states:
             cache.delete(f"explore_tags_sized:{s.code}")
             t0 = time.time()
-            # compute=True is what makes this the ONLY place the expensive
-            # FULLTEXT sizing runs. The context processor is cache-read-only
-            # (see _get_sized_tags' docstring) precisely so a cold cache can
-            # never turn a page request into 20 corpus-scale COUNTs.
             sized = _get_sized_tags(s, compute=True)
             self.stdout.write(
                 f"  {s.code}: {len(sized)} tags warmed in {time.time() - t0:.1f}s"

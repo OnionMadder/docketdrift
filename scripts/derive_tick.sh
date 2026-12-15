@@ -53,6 +53,18 @@ fi
 
 stamp() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
+# Explore-tags phrase counts (2026-12-15). Its own cursor lives in the
+# database (ExploreTagSweep), so it runs every tick: the first full sweep
+# takes ~25 min of reading spread over several ticks, after which each tick
+# reads only the new opinions. A failure here never holds the derive cursor;
+# it simply resumes next tick. Logged only when it did something.
+TAGOUT=$("$PY" manage.py count_explore_tags --max-runtime 120 2>&1)
+TAGRC=$?
+case "$TAGOUT" in
+    *"scanned 0 opinions"*"caught up"*) [ "$TAGRC" -eq 0 ] || echo "$TAGOUT" ;;
+    *) echo "[$(stamp)] explore tags (rc=$TAGRC): $(echo "$TAGOUT" | tail -2 | tr '\n' ' ')" ;;
+esac
+
 FROM=$(cat "$CURSOR" 2>/dev/null)
 case "$FROM" in
     ''|*[!0-9]*)

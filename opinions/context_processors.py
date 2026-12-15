@@ -11,7 +11,6 @@ import time
 
 from django.conf import settings
 from django.core.cache import cache
-from django.db import connection
 
 logger = logging.getLogger(__name__)
 
@@ -68,195 +67,73 @@ DISPOSITION_BUCKETS: tuple[tuple[str, str], ...] = (
 # Font-size buckets for the tag cloud, ordered from rarest (xs) to most
 # frequent (xl). The CSS rule for each is in docketdrift.css.
 _SIZE_BUCKETS = ("xs", "sm", "md", "lg", "xl")
-_CACHE_TTL_SECONDS = 60 * 60 * 2  # 2 hr -- tag counts change slowly; the
-# cold-cache cost of 20+ MATCH-COUNTs once an hour is plenty. Pre-warming
-# via the precompute_explore_tags command (run via NFSN scheduled task
-# every hour) means this TTL effectively never expires for real users.
-# When _CACHE_TTL_SECONDS WAS 15 min, the cold-cache window happened
-# multiple times per state per hour and was the residual cause of slow
-# state-landing first hits.
+_CACHE_TTL_SECONDS = 60 * 60 * 2  # 2 hr. The counts behind the cloud are
+# stored totals (ExploreTagCount), so a cache miss costs one ~20-row query;
+# the TTL just keeps that off most requests.
 
 
-# Per-tag self-bound for the WARMER's FULLTEXT counts. Generous (this is
-# background work) but finite, so one pathological tag on a huge corpus
-# can't stall the whole warm run.
-_WARM_PER_TAG_TIMEOUT_SECONDS = 10
-# Whole-state budget for the warmer. LA (341K rows) can't finish 20
-# corpus-scale MATCH-COUNTs in any reasonable time; past this we keep
-# whatever counts we got and move on to the next state rather than
-# letting one state starve the others.
-_WARM_TOTAL_BUDGET_SECONDS = 120
-# Short TTL for a partial/empty result, so a degraded state retries on the
-# next warm run instead of being stuck with an empty cloud for 2 hours.
-_PARTIAL_CACHE_TTL_SECONDS = 15 * 60
+def size_tag_counts(counts: dict[str, int]) -> list[tuple[str, int, str]]:
+    """``(tag, count, size_bucket)``, largest first, zero-count tags dropped.
 
-
-def _count_tag_bounded(tag, court_ids, timeout_seconds):
-    """One FULLTEXT phrase COUNT, self-bounded, degrading to None.
-
-    Returns the count, or ``None`` if the query was killed / errored.
-
-    Self-binding matters for the same reason it does in
-    ``semantic._run_vector_query`` and ``views._fulltext_candidate_ids``:
-    a query KILLed at the statement timeout leaves the POOLED connection
-    interrupted (errno 188/1969), and the next request to reuse it 500s on
-    whatever it runs. So on any failure we close the connection rather
-    than hand a poisoned one back to the pool. ``BaseException`` (not
-    ``Exception``) because NFSN's SSL socket surfaces an EINTR'd read as
-    ``KeyboardInterrupt``.
+    Pure, so the bucketing can be tested without a database. Only tags in
+    ``EXPLORE_TAGS`` appear, so a stale row for a retired tag never shows.
     """
-    if connection.vendor != "mysql":
-        from opinions.models import Opinion
-        return Opinion.objects.filter(
-            court_id__in=court_ids, raw_text__icontains=tag
-        ).count()
-
-    placeholders = ",".join(["%s"] * len(court_ids))
-    # BOOLEAN MODE + quoted phrase = exact-phrase match against the
-    # FULLTEXT index; the quoting is what makes multi-word tags like
-    # "Fourth Amendment" match precisely. Raw SQL (not .extra()) so the
-    # SET STATEMENT prefix rides on the same statement.
-    sql = (
-        f"SET STATEMENT max_statement_time={int(timeout_seconds)} FOR "
-        f"SELECT COUNT(*) FROM opinions_opinion "
-        f"WHERE court_id IN ({placeholders}) "
-        f"AND MATCH(raw_text, title) AGAINST (%s IN BOOLEAN MODE)"
-    )
-    try:
-        with connection.cursor() as cursor:
-            cursor.execute(sql, list(court_ids) + [f'"{tag}"'])
-            row = cursor.fetchone()
-        return row[0] if row else 0
-    except BaseException:
-        try:
-            connection.close()
-        except BaseException:
-            pass
-        return None
+    raw = [(t, counts[t]) for t in EXPLORE_TAGS if counts.get(t, 0) > 0]
+    if not raw:
+        return []
+    lo = min(n for _, n in raw)
+    hi = max(n for _, n in raw)
+    span = max(hi - lo, 1)
+    sized = []
+    for tag, n in raw:
+        # Map count into 0..1 then bucket into one of the 5 size slots.
+        ratio = (n - lo) / span
+        idx = min(int(ratio * len(_SIZE_BUCKETS)), len(_SIZE_BUCKETS) - 1)
+        sized.append((tag, n, _SIZE_BUCKETS[idx]))
+    # Largest first, so the cloud reads "most common at the top".
+    sized.sort(key=lambda x: (-x[1], x[0].lower()))
+    return sized
 
 
 def _get_sized_tags(state, compute: bool = False) -> list[tuple[str, int, str]]:
     """Return ``(tag, count, size_bucket)`` for the current state's corpus.
 
-    **Read-only from the request path.** ``compute`` defaults to False, so
-    a cold cache returns ``[]`` immediately and the page renders without a
-    tag cloud. ONLY ``precompute_explore_tags`` passes ``compute=True``.
+    Reads the stored per-state totals in ``ExploreTagCount`` (maintained by
+    ``count_explore_tags``): one ~20-row query, cached for 2 hours. That is
+    cheap enough for the request path, so ``compute`` no longer gates
+    anything; it is kept so existing callers still read the same.
 
-    This split is the fix for a whole class of outage (2026-08-18). The
-    sizing needs ~20 corpus-scale FULLTEXT MATCH-COUNTs, and this function
-    runs in a CONTEXT PROCESSOR -- i.e. on every templated response. When
-    the cache went cold (TTL expiry, gunicorn restart, a newly-added
-    state), the next request would try to compute all 20 inline. On a
-    341K-row corpus like Louisiana each count exceeds the 25s web cap, so
-    the request spent ~500 seconds running queries that were each KILLed
-    in turn, poisoning a pooled connection every time, while the caller
-    saw only a hang. That presented as "the whole subdomain is down."
+    History worth keeping: this used to run 20 exact-phrase FULLTEXT COUNTs
+    per state. On a 341K-row state each blew the 25s web cap, so a cold
+    cache hung the whole subdomain (2026-08-18), and the fix made the
+    request path read-only with an hourly warmer. By 2026-12-15 even the
+    warmer's bounded counts were timing out and the cloud showed 0-3 of 20
+    tags. Counting once from the text and storing the totals removes the
+    expensive query entirely.
 
-    Computing this in a request was never safe -- it was merely fast
-    enough to hide on a 20-60K corpus. Now the request path cannot do it
-    at all: warm cache or no cloud. The cloud is a browse affordance, not
-    load-bearing content, so degrading it is strictly better than
-    degrading the page.
+    The cloud stays hidden until the first full sweep has finished
+    (``ExploreTagSweep.first_completed_at``): a half-swept corpus would size
+    the chips by whichever years happened to be read first.
     """
     cache_key = f"explore_tags_sized:{state.code}"
     cached = cache.get(cache_key)
     if cached is not None:
         return cached
-    if not compute:
-        # Cold cache in a request: render without the cloud. The hourly
-        # precompute_explore_tags task fills it. Do NOT "just this once"
-        # compute here -- see the docstring.
+
+    from opinions.models import ExploreTagCount, ExploreTagSweep
+
+    sweep = ExploreTagSweep.objects.filter(pk=1).first()
+    if sweep is None or sweep.first_completed_at is None:
+        # Not swept yet: no cloud, and a short cache so it appears soon
+        # after the sweep completes (the sweep also clears this key).
+        cache.set(cache_key, [], 15 * 60)
         return []
 
-    # ---- Warmer path only, from here down. ----
-    # Pre-resolve court_ids once. Without this every per-tag count JOINs
-    # opinions -> courts -> states; pre-resolved IDs let MariaDB use the
-    # FULLTEXT index AND the court_id index without the multi-table plan.
-    court_ids = list(state.courts.values_list("id", flat=True))
-    if not court_ids:
-        cache.set(cache_key, [], _CACHE_TTL_SECONDS)
-        return []
-
-    # Counts ACCUMULATE across warm runs, resuming from a stored cursor.
-    #
-    # Without this, a state too big to count inside one budget would be
-    # stuck forever: every run starts at EXPLORE_TAGS[0], burns the whole
-    # budget on the same first few tags, and the cloud never grows past
-    # them. (Measured on LA: 2 of 20 tags per 120s run.) Resuming means
-    # each run advances through the list and the cloud fills in over
-    # successive runs, wrapping around to refresh the oldest counts.
-    counts_key = f"explore_tags_counts:{state.code}"
-    cursor_key = f"explore_tags_cursor:{state.code}"
-    known: dict[str, int] = dict(cache.get(counts_key) or {})
-    start = int(cache.get(cursor_key) or 0) % len(EXPLORE_TAGS)
-
-    started = time.monotonic()
-    degraded = False
-    processed = 0
-    idx = start
-    for _ in range(len(EXPLORE_TAGS)):
-        if time.monotonic() - started > _WARM_TOTAL_BUDGET_SECONDS:
-            logger.warning(
-                "explore_tags: %s hit the %ss warm budget after %d/%d tags "
-                "this run (resuming at index %d next run; %d tags known)",
-                state.code, _WARM_TOTAL_BUDGET_SECONDS, processed,
-                len(EXPLORE_TAGS), idx, len(known),
-            )
-            degraded = True
-            break
-        tag = EXPLORE_TAGS[idx]
-        n = _count_tag_bounded(tag, court_ids, _WARM_PER_TAG_TIMEOUT_SECONDS)
-        if n is None:
-            logger.warning(
-                "explore_tags: count for %r timed out/failed on %s",
-                tag, state.code,
-            )
-            degraded = True
-        else:
-            # Record zeros too, so a genuinely-absent tag isn't retried
-            # every run; it's filtered out of the cloud below.
-            known[tag] = n
-        processed += 1
-        idx = (idx + 1) % len(EXPLORE_TAGS)
-
-    # Persist accumulated counts + where to resume. Long TTL on the raw
-    # counts so progress survives even when the built cloud expires.
-    cache.set(counts_key, known, _CACHE_TTL_SECONDS * 12)
-    cache.set(cursor_key, idx, _CACHE_TTL_SECONDS * 12)
-
-    raw_counts: list[tuple[str, int]] = [
-        (tag, n) for tag, n in known.items() if n > 0
-    ]
-
-    if not raw_counts:
-        # Cache the empty result briefly so a degraded state retries next
-        # run rather than serving an empty cloud for the full TTL.
-        cache.set(
-            cache_key, [],
-            _PARTIAL_CACHE_TTL_SECONDS if degraded else _CACHE_TTL_SECONDS,
-        )
-        return []
-
-    counts_only = [n for _, n in raw_counts]
-    lo, hi = min(counts_only), max(counts_only)
-    span = max(hi - lo, 1)
-
-    sized: list[tuple[str, int, str]] = []
-    for tag, n in raw_counts:
-        # Map count into 0..1 then bucket into one of the 5 size slots.
-        ratio = (n - lo) / span
-        idx = min(int(ratio * len(_SIZE_BUCKETS)), len(_SIZE_BUCKETS) - 1)
-        sized.append((tag, n, _SIZE_BUCKETS[idx]))
-
-    # Sort largest-first so the cloud reads "most common at the top".
-    sized.sort(key=lambda x: (-x[1], x[0].lower()))
-
-    # A partial result gets the short TTL so the next warm run retries the
-    # tags that timed out, instead of freezing a half-built cloud for 2hr.
-    cache.set(
-        cache_key, sized,
-        _PARTIAL_CACHE_TTL_SECONDS if degraded else _CACHE_TTL_SECONDS,
+    counts = dict(
+        ExploreTagCount.objects.filter(state=state).values_list("tag", "count")
     )
+    sized = size_tag_counts(counts)
+    cache.set(cache_key, sized, _CACHE_TTL_SECONDS)
     return sized
 
 

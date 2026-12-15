@@ -1408,3 +1408,40 @@ class LandingCacheWarmerTests(SimpleTestCase):
     def test_landing_stats_ttl_outlives_the_hourly_warmer(self):
         from opinions.views import CACHE_SEC_STATE_STATS
         self.assertGreaterEqual(CACHE_SEC_STATE_STATS, 6 * 3600)
+
+
+class ExploreTagCountingTests(SimpleTestCase):
+    """The phrase matcher behind ExploreTagCount, and the cloud sizing."""
+
+    def _match(self, text):
+        from opinions.context_processors import EXPLORE_TAGS
+        from opinions.management.commands.count_explore_tags import compile_tag, tags_in
+        compiled = [(t,) + compile_tag(t) for t in EXPLORE_TAGS]
+        return set(tags_in(text.lower(), compiled))
+
+    def test_phrase_matches_case_insensitive(self):
+        self.assertIn("summary judgment", self._match("We review SUMMARY JUDGMENT de novo."))
+
+    def test_hyphen_and_space_are_interchangeable(self):
+        self.assertIn("post-conviction relief", self._match("a petition for post conviction relief"))
+        self.assertIn("post-conviction relief", self._match("a petition for post-conviction relief"))
+
+    def test_words_must_be_whole(self):
+        # "miranda" inside a longer token is not a Miranda reference.
+        self.assertNotIn("Miranda", self._match("the mirandaesque warning"))
+        self.assertIn("Miranda", self._match("no Miranda warning was given"))
+
+    def test_phrase_words_must_be_adjacent(self):
+        self.assertNotIn("due process", self._match("the payment was due; process later"))
+
+    def test_sizing_drops_zeros_and_sorts_largest_first(self):
+        from opinions.context_processors import size_tag_counts
+        sized = size_tag_counts({"summary judgment": 900, "Miranda": 100,
+                                 "spoliation": 0, "not a tag": 5000})
+        self.assertEqual([t for t, _, _ in sized], ["summary judgment", "Miranda"])
+        self.assertEqual(sized[0][2], "xl")
+        self.assertEqual(sized[-1][2], "xs")
+
+    def test_sizing_empty(self):
+        from opinions.context_processors import size_tag_counts
+        self.assertEqual(size_tag_counts({}), [])

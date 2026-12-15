@@ -1642,3 +1642,56 @@ class RemovalRequest(models.Model):
     def __str__(self):
         who = self.requester or "unattributed"
         return f"{who} re opinion {self.opinion_id} ({self.get_status_display()})"
+
+
+class ExploreTagCount(models.Model):
+    """How many of a state's opinions contain each explore-tags phrase.
+
+    Sizes the sidebar tag cloud. Until 2026-12-15 the cloud ran 20
+    exact-phrase FULLTEXT COUNTs per state, each filtered to the state's
+    courts. Phrase matching is slow on this server and the court filter
+    reads a row for every corpus-wide match, so most counts hit their
+    10-second bound and the cloud showed 0-3 of 20 tags (MN: none).
+
+    These totals are built once by reading every opinion
+    (``count_explore_tags``), then extended with only the NEW opinions on
+    each heartbeat tick, so the cloud becomes a 20-row lookup. A separate
+    small table for the usual reason: nothing here may touch the 2.75GB
+    opinions table's schema.
+
+    If ``EXPLORE_TAGS`` changes, run ``count_explore_tags --rebuild``.
+    """
+
+    state = models.ForeignKey(
+        "State", on_delete=models.CASCADE, related_name="explore_tag_counts",
+    )
+    tag = models.CharField(max_length=64)
+    count = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["state", "tag"], name="uniq_explore_tag_state"),
+        ]
+
+    def __str__(self):
+        return f"{self.state_id} {self.tag}: {self.count}"
+
+
+class ExploreTagSweep(models.Model):
+    """Singleton cursor for ``count_explore_tags``: every opinion with
+    ``id <= through_pk`` has been counted into ``ExploreTagCount``.
+
+    The cursor moves in the SAME transaction as the counts it covers, so a
+    killed run can never count a window twice or skip one.
+    ``first_completed_at`` stays NULL until the first full sweep reaches
+    the newest opinion; the cloud is not shown before then, because a
+    half-swept corpus would size the chips by whichever years were read
+    first.
+    """
+
+    through_pk = models.BigIntegerField(default=0)
+    first_completed_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"explore-tag sweep through pk {self.through_pk}"
