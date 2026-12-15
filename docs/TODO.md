@@ -12,13 +12,18 @@ the first ~25s of the run, TTL 24h (`c0f1d99`). During a full warm run, 1
 of 80 landing probes went over 3s (NH 3.3s). **Confirm in a day or two:**
 landing p95 from the access log should sit near the rest of the site.
 
-**★ OPEN 2026-12-15 — the explore-tags cloud is nearly empty.** Its
-FULLTEXT counts now mostly time out: the 120s/state budget yields 0-3 of 20
-tags per state (MN: 0). The whole warmer runs ~600s, at NFSN's ~10-min
-scheduled-task cull, so phase 2 may be killed (harmless to pages now:
-the cloud is read-only on the request path). Needs a cheaper sizing
-method, e.g. counts from applied `TagSuggestion`/tag rows instead of
-FULLTEXT, or a much smaller per-tag bound. Unmeasured beyond this.
+**✅ FIXED 2026-12-15 — the explore-tags cloud was nearly empty** (0-3 of
+20 tags per state; its FULLTEXT phrase counts timed out). Now sized from
+stored `ExploreTagCount` totals (migration 0048, `count_explore_tags`,
+extended every derive tick): AZ/LA/MN 19 tags, NH 18. Warm-up 602s -> 32s.
+Counts are whole-word ("despoliation" is not "spoliation"); after editing
+`EXPLORE_TAGS`, run `count_explore_tags --rebuild`.
+
+**✅ FIXED 2026-12-15 — the derive tick was dead 2026-11-28 → 12-15.** A
+hung run held its lockf lock in a process we can't see or kill; every tick
+failed "Permission denied". Single-flight is now a 20-minute lease
+(`.derive.lease`). The 141-opinion backlog was derived the same day. The
+orphaned `.derive.lock` file is harmless and unused.
 
 **✅ FIXED 2026-11-16 — the weekly cron died silently every run from
 2026-10-17.** The derive phase added on 10-16 pushed `cron-ingest.sh` past

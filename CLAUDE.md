@@ -237,7 +237,7 @@ citation layers, and EVERY judge with a new vote showing a stale span
 map-cache files: AZ's written, LA's never.
 
 Derive now runs from `scripts/derive_tick.sh`, called at the end of
-`heartbeat.sh` (lockf single-flight; cursor advances only if every step
+`heartbeat.sh` (lease single-flight, see below; cursor advances only if every step
 succeeds; `.derive_last_ok` stamp; heartbeat alerts on transition after
 48h without a good pass). A warm pass is 53s; a no-op 3s.
 
@@ -250,6 +250,23 @@ gunicorn's last `Listening at:` line, cached in `.gunicorn_addr`. **Every
 `grep "Listening at" /home/logs/daemon_gunicorn.log | tail -1`. Also:
 `rotate_access_log.sh` now uses zstd (bzip2 hit NFSN's 180s per-process CPU
 cap on a 2.5GB log); archives are `access-*.log.zst`, read with `zstdcat`.
+
+**2026-12-15 follow-up: the derive tick was dead again for 17 days.** A
+run on 2026-11-28 hung while holding its `lockf` lock, in a process this
+account's shell cannot see or kill; every tick after it got "cannot open
+.derive.lock: Permission denied" (2,366 times) and, because I had made that
+error mean "busy, skip quietly", only the 48h stale alert noticed. A kernel
+lock lives as long as its holder. **Single-flight on NFSN is now a LEASE**
+(`mkdir .derive.lease`, taken over when older than 20 min). Use a lease,
+not lockf, for any new tick that must never stay wedged.
+
+Same day: **11% of landing loads took >3s** because the hourly
+`precompute_explore_tags` DELETED the landing caches before rebuilding them
+(now refreshed in place, landing caches first); and **the explore-tags
+cloud showed 0-3 of 20 tags** because its FULLTEXT phrase counts timed out.
+The cloud now reads `ExploreTagCount` totals (migration 0048), counted
+once from the text by `count_explore_tags` and extended each derive tick.
+The warm-up went 602s -> 32s.
 
 **Two lessons.** (1) A scheduled task's total wall time is a budget: adding
 a step to an existing task can kill everything after it, silently. Time the

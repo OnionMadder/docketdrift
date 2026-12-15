@@ -28,28 +28,33 @@
 set -u
 
 BASE=/home/private/docketdrift
-LOCK="$BASE/.derive.lock"
 CURSOR="$BASE/.derive_cursor"
 OK_STAMP="$BASE/.derive_last_ok"
 PY="$BASE/.venv/bin/python"
 
 cd "$BASE" || exit 1
 
-# Single-flight; 75 = a previous tick is still deriving, which is normal.
-# Under the NFSN scheduled-task runner a HELD lock has also surfaced as
-# "cannot open ... Permission denied" (lockf exit 73) rather than 75 -- seen
-# 2026-11-16 while a manual pass held it; from an ssh shell the same case is
-# 75. Treat 73 as busy too: if it were ever a real permission problem, no
-# pass would succeed and heartbeat's 48h stale-stamp alert fires.
-if [ -z "${DD_DERIVE_LOCKED:-}" ]; then
-    DD_DERIVE_LOCKED=1
-    export DD_DERIVE_LOCKED
-    lockf -t 0 "$LOCK" "$0" "$@"
-    rc=$?
-    [ "$rc" -eq 75 ] && exit 0
-    [ "$rc" -eq 73 ] && exit 0
-    exit "$rc"
+# Single-flight by LEASE, not lockf. On 2026-11-28 a derive run hung while
+# holding its lockf lock, in a process this account's shell cannot see or
+# kill, and every tick after it failed ("cannot open .derive.lock:
+# Permission denied", 2,366 times) until 2026-12-15. A kernel lock lives as
+# long as its holder; a lease expires. A tick takes the lease by creating
+# LEASE (mkdir is atomic); a lease older than LEASE_STALE_MIN belongs to a
+# run that was culled or hung (a normal pass is at most ~6 min), and is
+# taken over. Every step is idempotent, so the rare overlap with a hung run
+# that later wakes up costs a repeated window, never wrong data.
+LEASE="$BASE/.derive.lease"
+LEASE_STALE_MIN=20
+if ! mkdir "$LEASE" 2>/dev/null; then
+    if [ -n "$(find "$LEASE" -maxdepth 0 -mmin +"$LEASE_STALE_MIN" 2>/dev/null)" ]; then
+        echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] taking over a stale lease (older than ${LEASE_STALE_MIN}m)"
+        rm -rf "$LEASE"
+        mkdir "$LEASE" 2>/dev/null || exit 0
+    else
+        exit 0   # another tick is deriving right now; normal
+    fi
 fi
+trap 'rm -rf "$LEASE"' EXIT INT TERM
 
 stamp() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
