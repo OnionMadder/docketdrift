@@ -1378,3 +1378,33 @@ class AzSupremeReviewOrderTests(SimpleTestCase):
         self.assertTrue(text_says_nonprecedential(
             "AZ", "ORDERED: Petition for Review = DENIED. FURTHER ORDERED: The Court "
                   "of Appeals\u2019 Opinion shall not be published, pursuant to Rule 111(g)."))
+
+
+class LandingCacheWarmerTests(SimpleTestCase):
+    """The hourly warmer must REFRESH the landing caches, never delete them.
+
+    Until 2026-12-15 precompute_explore_tags deleted each state's landing
+    stats / histogram keys up front and rebuilt them only after ~2 min of
+    tag counts, so every hourly run left the landings cold and readers paid
+    a 3-10s rebuild (11% of landing loads over 3s, clustered at :30-:32).
+    """
+
+    def _command_source(self):
+        from pathlib import Path
+        return (Path(__file__).parent / "management" / "commands"
+                / "precompute_explore_tags.py").read_text(encoding="utf-8")
+
+    def test_warmer_never_deletes_request_path_keys(self):
+        src = self._command_source()
+        for key in ("state_landing_stats", "state_year_hist", "apex_corpus_stack"):
+            self.assertNotIn('cache.delete(f"%s' % key, src)
+            self.assertNotIn('cache.delete("%s' % key, src)
+
+    def test_warmer_refreshes_landing_before_tag_counts(self):
+        src = self._command_source()
+        self.assertIn("_state_landing_stats(s, court_ids, refresh=True)", src)
+        self.assertLess(src.index("refresh=True"), src.index("_get_sized_tags(s, compute=True)"))
+
+    def test_landing_stats_ttl_outlives_the_hourly_warmer(self):
+        from opinions.views import CACHE_SEC_STATE_STATS
+        self.assertGreaterEqual(CACHE_SEC_STATE_STATS, 6 * 3600)

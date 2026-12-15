@@ -81,40 +81,33 @@ class Command(BaseCommand):
             with connection.cursor() as cursor:
                 cursor.execute("SET SESSION max_statement_time = 0")
 
+        # PHASE 1: the caches a landing/apex REQUEST reads. Refreshed in
+        # place (refresh=True computes, then overwrites) -- NEVER delete
+        # first. Until 2026-12-15 this loop deleted every key up front and
+        # then spent ~2 min per state on tag counts before rebuilding the
+        # stats bundle, so each hourly run left the landings cold for most
+        # of its ~9 minutes and readers paid a 3-10s rebuild. Done first
+        # and fast (~10s per state) so a run culled later still leaves
+        # these warm.
         for s in states:
-            # Invalidate then rebuild so the warming run reflects fresh
-            # counts even if something else just touched the cache. Warm
-            # BOTH per-state caches the landing/apex pages read: the
-            # explore-tags cloud AND the state-stats bundle. The stats
-            # bundle was previously never pre-warmed, so every TTL expiry
-            # hit a real user with the full cold aggregate cost.
-            cache.delete(f"explore_tags_sized:{s.code}")
-            cache.delete(f"state_landing_stats:{s.code}")
-            cache.delete(f"state_year_hist:{s.code}")
             t0 = time.time()
-            # compute=True is what makes this the ONLY place the expensive
-            # FULLTEXT sizing runs. The context processor is cache-read-only
-            # (see _get_sized_tags' docstring) precisely so a cold cache can
-            # never turn a page request into 20 corpus-scale COUNTs.
-            sized = _get_sized_tags(s, compute=True)
             court_ids = _state_court_ids(s)
-            _state_landing_stats(s, court_ids)
-            # Landing hero band: same compute=True/read-only split as
-            # the tag sizing above -- ~1s GROUP BY on the big states.
-            _state_year_histogram(s, court_ids, compute=True)
-            elapsed = time.time() - t0
+            _state_landing_stats(s, court_ids, refresh=True)
+            # Landing hero band: compute=True here is the ONLY place the
+            # ~1s GROUP BY runs; the request path is read-only.
+            _state_year_histogram(s, court_ids, compute=True, refresh=True)
             self.stdout.write(
-                f"  {s.code}: {len(sized)} tags + stats warmed in {elapsed:.1f}s"
+                f"  {s.code}: landing stats + histogram refreshed in "
+                f"{time.time() - t0:.1f}s"
             )
 
-        # Apex hero band. Built LAST, from the per-state histograms just
-        # warmed above, and stored as one entry -- the apex reads only
-        # that key, so it can never render a partially-populated corpus.
+        # Apex hero band, from the histograms just refreshed, stored as
+        # one entry so it can never render a partially-populated corpus.
         # Skipped when scoped to a single state, since the stack needs
         # every live state to be honest.
         if not state:
             t0 = time.time()
-            stack = _apex_corpus_stack(compute=True)
+            stack = _apex_corpus_stack(compute=True, refresh=True)
             if stack:
                 self.stdout.write(
                     f"  apex band: {len(stack['bands'])} states, "
@@ -124,5 +117,20 @@ class Command(BaseCommand):
                 self.stdout.write(self.style.WARNING(
                     "  apex band: SKIPPED (a live state has no histogram)"
                 ))
+
+        # PHASE 2: the explore-tags cloud -- the slow part (a 120s budget
+        # per state). Its cache is read-only on the request path, so this
+        # phase can never slow a page; at worst the cloud is thin.
+        for s in states:
+            cache.delete(f"explore_tags_sized:{s.code}")
+            t0 = time.time()
+            # compute=True is what makes this the ONLY place the expensive
+            # FULLTEXT sizing runs. The context processor is cache-read-only
+            # (see _get_sized_tags' docstring) precisely so a cold cache can
+            # never turn a page request into 20 corpus-scale COUNTs.
+            sized = _get_sized_tags(s, compute=True)
+            self.stdout.write(
+                f"  {s.code}: {len(sized)} tags warmed in {time.time() - t0:.1f}s"
+            )
 
         self.stdout.write(self.style.SUCCESS("Done."))

@@ -56,11 +56,15 @@ CACHE_SEC_DOSSIER_LIST = 3600    # current-judges (1 hour)
 CACHE_SEC_HOME = 900             # state home (15 min -- new opinions land via cron)
 CACHE_SEC_STATIC = 86400         # about / privacy / support (24 hours)
 CACHE_SEC_ROBOTS = 86400         # /robots.txt (24 hours)
-CACHE_SEC_STATE_STATS = 7200     # state-landing stats bundle (2 hr). MUST
-# exceed the hourly precompute_explore_tags warming interval -- at 30 min it
-# expired mid-hour and real requests paid the cold rebuild (the recurring
-# state-landing slowness). Counts change only on weekly ingest + editor
-# activity, so 2 hr staleness is fine.
+CACHE_SEC_STATE_STATS = 86400    # state-landing stats bundle + year
+# histograms + apex band (24 hr). The hourly precompute_explore_tags run
+# REFRESHES these in place (refresh=True: compute, then overwrite), so this
+# TTL is only the fallback for a warmer that has stopped running. It used
+# to be 2 hr, and the warmer used to DELETE the keys before rebuilding --
+# so every hourly run left each landing cold for the ~2 min it spent on
+# tag counts, and readers paid a 3-10s rebuild (2026-12-15: 11% of landing
+# loads over 3s, clustered at :30-:32). Counts change only on ingest, so a
+# day of staleness at worst is fine.
 
 
 # MariaDB's default ft_min_word_len is 4. Shorter queries can't match via
@@ -323,19 +327,19 @@ def _state_court_ids(state):
     return list(state.courts.values_list("id", flat=True))
 
 
-def _state_landing_stats(state, court_ids):
+def _state_landing_stats(state, court_ids, refresh=False):
     """Cached bundle of the slow per-state scalar aggregates.
 
     Opinion count, judge counts, release-date range, and distinct tags
     used -- each a full-index scan that competes with the embed pipeline
     on the same MariaDB instance. Built in ONE shot and cached as a single
     entry so neither a real request nor the precompute warmer recomputes
-    them per call. ``precompute_explore_tags`` calls this too, so the
-    bundle is genuinely pre-warmed for real users (it previously was not,
-    despite a comment claiming so).
+    them per call. ``precompute_explore_tags`` calls this with
+    ``refresh=True``, which recomputes and OVERWRITES the entry -- never
+    delete-then-rebuild, which leaves the key empty for readers meanwhile.
     """
     key = f"state_landing_stats:{state.code}"
-    bundle = cache.get(key)
+    bundle = None if refresh else cache.get(key)
     if bundle is None:
         state_opinions = Opinion.objects.filter(court_id__in=court_ids)
         judges_qs = Judge.objects.filter(state=state)
@@ -417,7 +421,7 @@ def _state_courts_phrase(court_ids):
     return " and ".join([", ".join(parts[:-1]), parts[-1]])
 
 
-def _state_year_histogram(state, court_ids, compute=True):
+def _state_year_histogram(state, court_ids, compute=True, refresh=False):
     """Cached opinions-per-year rows for the landing hero band.
 
     A GROUP BY over the corpus: index-only (the (court_id, case_number,
@@ -433,7 +437,7 @@ def _state_year_histogram(state, court_ids, compute=True):
     silhouette shows a coverage hole as a hole. See ``build_corpus_band``.
     """
     key = f"state_year_hist:{state.code}"
-    rows = cache.get(key)
+    rows = None if (refresh and compute) else cache.get(key)
     if rows is not None or not compute:
         return rows
 
@@ -477,7 +481,7 @@ def _state_year_histogram(state, court_ids, compute=True):
     return rows
 
 
-def _apex_corpus_stack(compute=False):
+def _apex_corpus_stack(compute=False, refresh=False):
     """Cached, pre-BUILT stacked band for the apex hero.
 
     Cached as ONE entry holding the finished payload, not assembled per
@@ -493,7 +497,7 @@ def _apex_corpus_stack(compute=False):
     ``precompute_explore_tags`` computes.
     """
     key = "apex_corpus_stack"
-    payload = cache.get(key)
+    payload = None if (refresh and compute) else cache.get(key)
     if payload is not None or not compute:
         return payload
 
