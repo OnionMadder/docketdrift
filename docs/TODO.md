@@ -650,7 +650,17 @@ MN-specific bug.
 
 ## ★ OPENED 2026-09-17 → 19 — small, specific, each with its evidence
 
-- [ ] **Check whether CL carries PARALLEL cites for Louisiana.** LA has
+- [x] **Check whether CL carries PARALLEL cites for Louisiana.** ✅ DONE
+  2026-09-26 (367,468 loaded; this box was never ticked). **Re-measured
+  2026-12-15** on a 6,000-opinion LA sample: extracted edges resolve at
+  **official `La.` 93.8% / So. 96.4% / `La. Ann.` 67.3%**. CL's
+  **2026-09-30** citations export exists (07/08/10/11 still 404) and was
+  loaded: only **158 reporter cites + 3 parallel cites** were new.
+  Recent years stay empty upstream, not on our side: every 2023-25 MN/AZ/LA
+  opinion carries a CL id, yet reporter-cite coverage reads MN 2024 4% /
+  2025 0%, AZ 2024 10%, LA 2024-26 0%. They fill on their own when CL
+  gets West's cites; re-check the next export (filter recipe:
+  `/home/tmp/filter_cites.sh`, ~2 min on NFSN). Original note follows. LA had
   **zero** `ParallelCite` rows (MN 89,731 / AZ 56,790 / NH 33,522 / LA 0).
   CLAUDE.md blamed that on "CL has none for LA, permanent upstream gap" and
   **that reason is false** — 317,223 LA reporter cites came out of CL's own
