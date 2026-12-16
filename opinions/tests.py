@@ -1646,3 +1646,15 @@ class LaLearnedDocketShapeTests(SimpleTestCase):
         self.assertIsNone(f("No. 99 CA 1234", date(1999, 1, 1)))
         self.assertIsNone(f("No. 9999", date(1935, 1, 1)))
         self.assertIsNone(f("No. 84-307", None))
+
+
+class LaFirstCircuitPageBreakAuthorTests(SimpleTestCase):
+    """The author line after a pypdf page break was missed (2026-12-16)."""
+
+    def test_form_feed_before_author(self):
+        from opinions.parsing.la import LouisianaParser
+        r = LouisianaParser().parse(
+            "STATE OF LOUISIANA\nCOURT OF APPEAL\nFIRST CIRCUIT\n\n"
+            "NUMBER 2021 CA 1442\n\nBEFORE:    McCLENDON, WELCH, AND THERIOT, JJ.\n"
+            "\x0cMcCLENDON, J.\n\n\n         In this personal injury case ...")
+        self.assertEqual(r.author.lower(), "mcclendon, judge")

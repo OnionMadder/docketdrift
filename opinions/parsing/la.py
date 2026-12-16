@@ -706,7 +706,10 @@ COA_BEFORE_RE = re.compile(
 _AUTHOR_TAIL = (r"(?:Ma?c(?=[A-Z]))?[A-Z][A-Z'\-]{2,}),\s*(?:C\.\s?J|J)\s*\."
                 r"(?![ \t]*,)(?![ \t]*(?i:concur|dissent|additionally|would"
                 r"|pro\s*tem|ad\s*hoc|recus|agree|vote))")
-COA_AUTHOR_LINE_RE = re.compile(r"^[ \t]*(" + _AUTHOR_TAIL, re.MULTILINE)
+# \f allowed: since 2019 First Circuit PDFs open page 2 with the author
+# ("BEFORE: McCLENDON, WELCH, AND THERIOT, JJ.\n\fMcCLENDON, J."), and
+# pypdf puts the page break right before the name.
+COA_AUTHOR_LINE_RE = re.compile(r"^[ \t\f]*(" + _AUTHOR_TAIL, re.MULTILINE)
 # Same, directly after the panel's "JJ." on a flattened line:
 # "Before: GUIDRY, GAIDRY, and McCLENDON, JJ. GAIDRY, J. Appellant ..."
 COA_AUTHOR_INLINE_RE = re.compile(r"[ \t]*(" + _AUTHOR_TAIL)
