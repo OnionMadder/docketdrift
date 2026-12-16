@@ -355,6 +355,48 @@ def detect_by_docket(case_number: str, release_date) -> str | None:
     return None
 
 
+# ---------------------------------------------------------------------------
+# Learned docket-shape fallback (2026-12-16). 76% of First Circuit rows
+# (62,774 of 82,984) carried NO header, parish or JDC signal and sat on the
+# landing court by default -- mostly reporter-era text from CourtListener
+# with no court block. Each circuit numbered its dockets differently by era
+# (Third: "No. 84-307", "CR86-716"; Fourth: "CA-6069", "KA-4344"; Fifth:
+# "97-CA-399"), so a table of docket shape x decade -> circuit was LEARNED
+# from rows whose header names the circuit, keeping only shapes that are
+# >=98% one circuit over >=30 rows (opinions/data/la_docket_shapes.json,
+# provenance inside). Same gates as detect_by_docket: only for rows on the
+# landing court with no text signal. Measured: 11,241 rows placed.
+# ---------------------------------------------------------------------------
+_SHAPE_RULES: dict[str, str] | None = None
+
+
+def docket_shape(case_number: str) -> str:
+    """'No. 84-307' -> '99-999'; 'NO. 17–CA–435' -> '99-CA-999'."""
+    s = (case_number or "").strip().replace("\u2013", "-").replace("\u2014", "-")
+    s = re.sub(r"(?i)^(?:nos?\.?|number|docket)\s*", "", s)
+    # Consolidated dockets: keep the first ("03-438, 03-439" -> "03-438"),
+    # but never split a Second Circuit comma number ("43,458-KA").
+    if re.match(r"^\d+,\d{3}", s) is None:
+        s = s.split(",")[0]
+    s = re.sub(r"\s+", " ", s).rstrip(".").strip()
+    return re.sub(r"\d", "9", s)[:20]
+
+
+def detect_by_learned_shape(case_number: str, release_date) -> str | None:
+    """Return "2".."5" from the learned shape table, else None."""
+    global _SHAPE_RULES
+    if release_date is None:
+        return None
+    if _SHAPE_RULES is None:
+        import json
+        from pathlib import Path
+        data = json.loads((Path(__file__).resolve().parents[2] / "data"
+                           / "la_docket_shapes.json").read_text(encoding="utf8"))
+        _SHAPE_RULES = {k: v["circuit"] for k, v in data["rules"].items()}
+    key = f"{docket_shape(case_number)}|{release_date.year // 10 * 10}"
+    return _SHAPE_RULES.get(key)
+
+
 class Command(BaseCommand):
     help = ("Re-home LA COA opinions from the landing court (First Circuit) "
             "to their real circuit. Dry-run unless --apply.")
@@ -444,6 +486,10 @@ class Command(BaseCommand):
                 div = detect_by_docket(op["case_number"], op["release_date"])
                 if div:
                     src = "docket"
+                else:
+                    div = detect_by_learned_shape(op["case_number"], op["release_date"])
+                    if div:
+                        src = "shape"
             counts_by_source[src] += 1
 
             if div is None:

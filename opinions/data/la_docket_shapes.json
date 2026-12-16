@@ -1,0 +1,445 @@
+{
+ "_about": "Docket shape x decade -> LA circuit, learned 2026-12-16 from LA COA rows whose circuit the text HEADER names (all five circuits, ~id 0-490315). A rule is kept only if >=30 header-known rows share the shape and >=98% of them sit in one circuit. Used by assign_la_circuits ONLY for rows on the landing (First Circuit) court with no header/parish/JDC signal. Shape: docket with No./Nos./NUMBER prefix removed, en/em-dash -> '-', trailing '.' removed, digits -> 9, first 20 chars. Decade = release year // 10 * 10. Check: on rows a rule moves, parishes named in the body point elsewhere 14% of the time vs 24% on header-known control rows.",
+ "rules": {
+  "99,999-CA, 99,999-CA|2000": {
+   "agree": 58,
+   "circuit": "2",
+   "of": 58
+  },
+  "99,999-CA|1980": {
+   "agree": 65,
+   "circuit": "2",
+   "of": 65
+  },
+  "99,999-CA|1990": {
+   "agree": 358,
+   "circuit": "2",
+   "of": 359
+  },
+  "99,999-CA|2000": {
+   "agree": 1279,
+   "circuit": "2",
+   "of": 1281
+  },
+  "99,999-CA|2020": {
+   "agree": 578,
+   "circuit": "2",
+   "of": 578
+  },
+  "99,999-CW|2000": {
+   "agree": 60,
+   "circuit": "2",
+   "of": 60
+  },
+  "99,999-JAC|2000": {
+   "agree": 57,
+   "circuit": "2",
+   "of": 57
+  },
+  "99,999-JAC|2020": {
+   "agree": 30,
+   "circuit": "2",
+   "of": 30
+  },
+  "99,999-KA, 99,999-KA|2000": {
+   "agree": 34,
+   "circuit": "2",
+   "of": 34
+  },
+  "99,999-KA|1990": {
+   "agree": 157,
+   "circuit": "2",
+   "of": 157
+  },
+  "99,999-KA|2000": {
+   "agree": 798,
+   "circuit": "2",
+   "of": 799
+  },
+  "99,999-KA|2010": {
+   "agree": 41,
+   "circuit": "2",
+   "of": 41
+  },
+  "99,999-KA|2020": {
+   "agree": 482,
+   "circuit": "2",
+   "of": 482
+  },
+  "99,999-WCA|2000": {
+   "agree": 153,
+   "circuit": "2",
+   "of": 153
+  },
+  "99-9999|1980": {
+   "agree": 271,
+   "circuit": "3",
+   "of": 272
+  },
+  "99-9999|1990": {
+   "agree": 800,
+   "circuit": "3",
+   "of": 803
+  },
+  "99-9999|2000": {
+   "agree": 797,
+   "circuit": "3",
+   "of": 798
+  },
+  "99-999|1980": {
+   "agree": 1371,
+   "circuit": "3",
+   "of": 1378
+  },
+  "99-999|1990": {
+   "agree": 1194,
+   "circuit": "3",
+   "of": 1198
+  },
+  "99-999|2000": {
+   "agree": 706,
+   "circuit": "3",
+   "of": 709
+  },
+  "99-99|1980": {
+   "agree": 152,
+   "circuit": "3",
+   "of": 153
+  },
+  "99-99|1990": {
+   "agree": 133,
+   "circuit": "3",
+   "of": 135
+  },
+  "99-99|2000": {
+   "agree": 78,
+   "circuit": "3",
+   "of": 78
+  },
+  "99-C-999|2020": {
+   "agree": 295,
+   "circuit": "5",
+   "of": 295
+  },
+  "99-C-99|2020": {
+   "agree": 33,
+   "circuit": "5",
+   "of": 33
+  },
+  "99-CA-999|1980": {
+   "agree": 640,
+   "circuit": "5",
+   "of": 647
+  },
+  "99-CA-999|1990": {
+   "agree": 784,
+   "circuit": "5",
+   "of": 789
+  },
+  "99-CA-999|2000": {
+   "agree": 639,
+   "circuit": "5",
+   "of": 641
+  },
+  "99-CA-999|2020": {
+   "agree": 478,
+   "circuit": "5",
+   "of": 478
+  },
+  "99-CA-99|1990": {
+   "agree": 91,
+   "circuit": "5",
+   "of": 91
+  },
+  "99-CA-99|2000": {
+   "agree": 69,
+   "circuit": "5",
+   "of": 70
+  },
+  "99-CA-99|2020": {
+   "agree": 89,
+   "circuit": "5",
+   "of": 89
+  },
+  "99-K-999|2020": {
+   "agree": 168,
+   "circuit": "5",
+   "of": 168
+  },
+  "99-KA-999|1980": {
+   "agree": 232,
+   "circuit": "5",
+   "of": 232
+  },
+  "99-KA-999|1990": {
+   "agree": 419,
+   "circuit": "5",
+   "of": 420
+  },
+  "99-KA-999|2000": {
+   "agree": 609,
+   "circuit": "5",
+   "of": 609
+  },
+  "99-KA-999|2020": {
+   "agree": 235,
+   "circuit": "5",
+   "of": 235
+  },
+  "99-KA-99|1980": {
+   "agree": 30,
+   "circuit": "5",
+   "of": 30
+  },
+  "99-KA-99|1990": {
+   "agree": 41,
+   "circuit": "5",
+   "of": 41
+  },
+  "99-KA-99|2000": {
+   "agree": 64,
+   "circuit": "5",
+   "of": 64
+  },
+  "99-KA-99|2020": {
+   "agree": 54,
+   "circuit": "5",
+   "of": 54
+  },
+  "99-KH-999|2020": {
+   "agree": 198,
+   "circuit": "5",
+   "of": 198
+  },
+  "9999-9999|2000": {
+   "agree": 231,
+   "circuit": "3",
+   "of": 231
+  },
+  "9999-999|2000": {
+   "agree": 182,
+   "circuit": "3",
+   "of": 183
+  },
+  "9999-C-9999|2000": {
+   "agree": 76,
+   "circuit": "4",
+   "of": 77
+  },
+  "9999-C-9999|2020": {
+   "agree": 183,
+   "circuit": "4",
+   "of": 183
+  },
+  "9999-CA-9999|2020": {
+   "agree": 1026,
+   "circuit": "4",
+   "of": 1026
+  },
+  "9999-K-9999|2020": {
+   "agree": 116,
+   "circuit": "4",
+   "of": 116
+  },
+  "9999-KA-9999|2010": {
+   "agree": 82,
+   "circuit": "4",
+   "of": 83
+  },
+  "9999-KA-9999|2020": {
+   "agree": 210,
+   "circuit": "4",
+   "of": 210
+  },
+  "99999-CA|1980": {
+   "agree": 916,
+   "circuit": "2",
+   "of": 919
+  },
+  "99999-CA|1990": {
+   "agree": 992,
+   "circuit": "2",
+   "of": 993
+  },
+  "99999-CW|1990": {
+   "agree": 33,
+   "circuit": "2",
+   "of": 33
+  },
+  "99999-KA|1980": {
+   "agree": 327,
+   "circuit": "2",
+   "of": 328
+  },
+  "99999-KA|1990": {
+   "agree": 507,
+   "circuit": "2",
+   "of": 508
+  },
+  "99999-KW|1980": {
+   "agree": 56,
+   "circuit": "2",
+   "of": 56
+  },
+  "9999|1980": {
+   "agree": 616,
+   "circuit": "3",
+   "of": 625
+  },
+  "CA 99 99999|2010": {
+   "agree": 100,
+   "circuit": "3",
+   "of": 102
+  },
+  "CA 99-9999|2000": {
+   "agree": 51,
+   "circuit": "3",
+   "of": 51
+  },
+  "CA 99-999|2000": {
+   "agree": 52,
+   "circuit": "3",
+   "of": 52
+  },
+  "CA 9999|1980": {
+   "agree": 215,
+   "circuit": "4",
+   "of": 219
+  },
+  "CA-9999-9999|2000": {
+   "agree": 2320,
+   "circuit": "3",
+   "of": 2320
+  },
+  "CA-9999-9999|2010": {
+   "agree": 2977,
+   "circuit": "3",
+   "of": 2977
+  },
+  "CA-9999-9999|2020": {
+   "agree": 979,
+   "circuit": "3",
+   "of": 979
+  },
+  "CA-9999|1980": {
+   "agree": 699,
+   "circuit": "4",
+   "of": 703
+  },
+  "CR 99-999|1980": {
+   "agree": 64,
+   "circuit": "3",
+   "of": 64
+  },
+  "CR99-9999|1980": {
+   "agree": 44,
+   "circuit": "3",
+   "of": 44
+  },
+  "CR99-9999|1990": {
+   "agree": 80,
+   "circuit": "3",
+   "of": 80
+  },
+  "CR99-999|1980": {
+   "agree": 241,
+   "circuit": "3",
+   "of": 243
+  },
+  "CR99-999|1990": {
+   "agree": 143,
+   "circuit": "3",
+   "of": 143
+  },
+  "CW-9999-9999|2000": {
+   "agree": 123,
+   "circuit": "3",
+   "of": 123
+  },
+  "CW-9999-9999|2010": {
+   "agree": 267,
+   "circuit": "3",
+   "of": 267
+  },
+  "CW-9999-9999|2020": {
+   "agree": 70,
+   "circuit": "3",
+   "of": 70
+  },
+  "JAC-9999-9999|2000": {
+   "agree": 59,
+   "circuit": "3",
+   "of": 59
+  },
+  "JAC-9999-9999|2010": {
+   "agree": 161,
+   "circuit": "3",
+   "of": 161
+  },
+  "JAC-9999-9999|2020": {
+   "agree": 42,
+   "circuit": "3",
+   "of": 42
+  },
+  "JAK-9999-9999|2010": {
+   "agree": 33,
+   "circuit": "3",
+   "of": 33
+  },
+  "KA 9999|1980": {
+   "agree": 92,
+   "circuit": "4",
+   "of": 92
+  },
+  "KA-9999-9999|2000": {
+   "agree": 926,
+   "circuit": "3",
+   "of": 926
+  },
+  "KA-9999-9999|2010": {
+   "agree": 1365,
+   "circuit": "3",
+   "of": 1365
+  },
+  "KA-9999-9999|2020": {
+   "agree": 450,
+   "circuit": "3",
+   "of": 450
+  },
+  "KA-9999|1980": {
+   "agree": 310,
+   "circuit": "4",
+   "of": 310
+  },
+  "KH-9999-9999|2010": {
+   "agree": 177,
+   "circuit": "3",
+   "of": 177
+  },
+  "KH-9999-9999|2020": {
+   "agree": 49,
+   "circuit": "3",
+   "of": 49
+  },
+  "KW-9999-9999|2010": {
+   "agree": 70,
+   "circuit": "3",
+   "of": 70
+  },
+  "WCA-9999-9999|2000": {
+   "agree": 392,
+   "circuit": "3",
+   "of": 392
+  },
+  "WCA-9999-9999|2010": {
+   "agree": 546,
+   "circuit": "3",
+   "of": 546
+  },
+  "WCA-9999-9999|2020": {
+   "agree": 105,
+   "circuit": "3",
+   "of": 105
+  }
+ }
+}

@@ -1622,3 +1622,27 @@ class LaFirstCircuitBeforeColonTests(SimpleTestCase):
         r = self._parse("BEFORE: GUIDRY, WELCH, AND THERIOT, JJ.\n\n"
                         "THERIOT, J. Pro Tem.\n\nWRIT DENIED.")
         self.assertIsNone(r.author)
+
+
+class LaLearnedDocketShapeTests(SimpleTestCase):
+    """Headerless reporter-era rows re-homed by docket shape (2026-12-16)."""
+
+    def test_shape_normalization(self):
+        from opinions.management.commands.assign_la_circuits import docket_shape
+        self.assertEqual(docket_shape("No. 84-307"), "99-999")
+        self.assertEqual(docket_shape("NO. 17–CA–435"), "99-CA-999")
+        self.assertEqual(docket_shape("Nos. 03-438, 03-439"), "99-999")
+        self.assertEqual(docket_shape("43,458-KA"), "99,999-KA")
+        self.assertEqual(docket_shape("No. 9999."), "9999")
+
+    def test_learned_rules(self):
+        from datetime import date
+        from opinions.management.commands.assign_la_circuits import (
+            detect_by_learned_shape as f)
+        self.assertEqual(f("No. 84-307", date(1985, 4, 10)), "3")      # Third
+        self.assertEqual(f("No. CA-6069", date(1987, 2, 12)), "4")     # Fourth
+        self.assertEqual(f("No. 97-CA-399", date(1997, 10, 28)), "5")  # Fifth
+        # A First Circuit shape never moves a row, and pre-1980 is not ruled.
+        self.assertIsNone(f("No. 99 CA 1234", date(1999, 1, 1)))
+        self.assertIsNone(f("No. 9999", date(1935, 1, 1)))
+        self.assertIsNone(f("No. 84-307", None))
