@@ -360,5 +360,17 @@
     "bio_url": "https://www.courts.nh.gov/our-courts/supreme-court/about/justices/associate-justice-patrick-e-donovan",
     "role": "ASSOCIATE_JUSTICE",
     "photo": "opinions/judges/nh/patrick-e-donovan.jpg"
+  },
+  {
+    "state": "AZ",
+    "slug": "christopher-j-oneil",
+    "photo": "opinions/judges/az/christopher-j-oneil.jpg",
+    "source": "Arizona Court of Appeals, Division Two website (JudgesAndStaff.php), fetched 2026-12-16"
+  },
+  {
+    "state": "AZ",
+    "slug": "michael-f-kelly",
+    "photo": "opinions/judges/az/michael-f-kelly.jpg",
+    "source": "Arizona Court of Appeals, Division Two website (JudgesAndStaff.php), fetched 2026-12-16"
   }
 ]
