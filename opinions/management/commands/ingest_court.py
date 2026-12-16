@@ -24,7 +24,11 @@ from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.utils.dateparse import parse_date
 
-from opinions.courtlistener import CourtListenerClient, CourtListenerError
+from opinions.courtlistener import (
+    CourtListenerClient,
+    CourtListenerError,
+    CourtListenerTransientError,
+)
 from opinions.models import Court, Opinion
 from opinions.parsing import text_says_nonprecedential
 from opinions.utils import normalize_docket_number
@@ -225,9 +229,16 @@ class Command(BaseCommand):
                             raw_docket = (
                                 client.fetch_docket(d_id).get("docket_number") or ""
                             )
+                        except CourtListenerTransientError:
+                            # Rate limit / network: NOT an answer about the
+                            # docket. Stop this run rather than store a
+                            # synthetic number a --skip-existing resume would
+                            # never revisit; the next run retries the cluster.
+                            raise
                         except CourtListenerError as exc:
-                            # Don't lose the opinion over a docket lookup --
-                            # fall through to the synthetic id.
+                            # CL answered (e.g. 404): the docket really is
+                            # unavailable. Keep the opinion under the
+                            # synthetic id rather than lose it.
                             self.stderr.write(
                                 f"    docket {d_id} lookup failed ({exc}); "
                                 f"using synthetic case number"

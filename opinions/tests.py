@@ -1477,3 +1477,58 @@ class JudgeSpanWideningTests(SimpleTestCase):
     def test_missing_release_date_ignored(self):
         out = self._widen({}, [(3, None)])
         self.assertEqual(out[3], (None, None))
+
+
+class CourtListenerErrorKindTests(SimpleTestCase):
+    """Transient (rate limit / network) vs permanent (4xx) CL failures."""
+
+    def _client(self, responses):
+        import requests
+        from opinions.courtlistener import CourtListenerClient
+
+        class _Resp:
+            def __init__(self, status, headers=None):
+                self.status_code = status
+                self.headers = headers or {}
+
+            def raise_for_status(self):
+                if self.status_code >= 400:
+                    raise requests.exceptions.HTTPError(
+                        f"{self.status_code}", response=self)
+
+            def json(self):
+                return {"ok": True}
+
+        class _Session:
+            def __init__(self):
+                self.calls = 0
+                self.headers = {}
+
+            def get(self, url, params=None, timeout=None):
+                self.calls += 1
+                return _Resp(*responses[min(self.calls, len(responses)) - 1])
+
+        sess = _Session()
+        return CourtListenerClient(token="t", session=sess,
+                                   sleep_fn=lambda s: None), sess
+
+    def test_long_retry_after_is_transient(self):
+        from opinions.courtlistener import CourtListenerTransientError
+        client, _ = self._client([(429, {"Retry-After": "2550"})])
+        with self.assertRaises(CourtListenerTransientError):
+            client.fetch_docket(1)
+
+    def test_404_is_permanent_and_not_retried(self):
+        from opinions.courtlistener import (CourtListenerError,
+                                            CourtListenerTransientError)
+        client, sess = self._client([(404,)])
+        with self.assertRaises(CourtListenerError) as cm:
+            client.fetch_docket(1)
+        self.assertNotIsInstance(cm.exception, CourtListenerTransientError)
+        self.assertEqual(sess.calls, 1)
+
+    def test_server_error_exhausts_as_transient(self):
+        from opinions.courtlistener import CourtListenerTransientError
+        client, _ = self._client([(503,)])
+        with self.assertRaises(CourtListenerTransientError):
+            client.fetch_docket(1)

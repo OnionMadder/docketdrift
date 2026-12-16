@@ -47,6 +47,15 @@ class CourtListenerError(RuntimeError):
     """Raised when the API returns an error we can't recover from."""
 
 
+class CourtListenerTransientError(CourtListenerError):
+    """A failure that says nothing about the data: a rate limit or a network
+    failure. Retrying later will succeed, so callers must never substitute a
+    fallback value for it (2026-12-15: a rate-limited docket lookup stored an
+    LA opinion under a synthetic ``CL-<id>`` docket number, which a
+    ``--skip-existing`` catch-up would then never revisit).
+    """
+
+
 # /search/?type=o returns camelCase keys that differ from the /clusters/
 # endpoint's snake_case. Normalize so the ingest layer sees one shape
 # regardless of which endpoint we pull from. (Only the keys we actually
@@ -212,7 +221,7 @@ class CourtListenerClient:
                         response.raise_for_status()
                         return response.json()
                     if attempt >= MAX_RETRIES_ON_429:
-                        raise CourtListenerError(
+                        raise CourtListenerTransientError(
                             f"Rate limited after {attempt} retries on {url}"
                         )
                     retry_after = response.headers.get("Retry-After")
@@ -222,7 +231,7 @@ class CourtListenerClient:
                         wait = RETRY_AFTER_FALLBACK
                     if (self._max_retry_after is not None
                             and wait > self._max_retry_after):
-                        raise CourtListenerError(
+                        raise CourtListenerTransientError(
                             f"Rate limited on {url}: Retry-After {wait}s exceeds "
                             f"the {self._max_retry_after}s cap; not sleeping into "
                             f"the NFSN cull. Resume in ~{wait // 3600}h"
@@ -237,12 +246,21 @@ class CourtListenerClient:
                 # happen given the explicit raise on exhausted retries.
                 raise CourtListenerError("Unreachable inner retry loop exit")
             except requests.exceptions.RequestException as exc:
+                # A 4xx (other than 429, handled above) is CL's answer about
+                # the data -- e.g. a docket that does not exist. Retrying it
+                # five times cannot change it, so fail at once, as a
+                # PERMANENT error that callers may fall back on.
+                status = getattr(getattr(exc, "response", None), "status_code", None)
+                if status is not None and 400 <= status < 500:
+                    raise CourtListenerError(
+                        f"HTTP {status} on {url}: {exc}"
+                    ) from exc
                 # ReadTimeout / ConnectionError / SSL hiccup. Backoff
                 # and retry. Final attempt raises through so the caller
                 # sees a CourtListenerError, not an arbitrary
                 # requests.* exception type.
                 if net_attempt >= MAX_RETRIES_ON_NETERR:
-                    raise CourtListenerError(
+                    raise CourtListenerTransientError(
                         f"Transport failure after {net_attempt} retries on {url}: "
                         f"{type(exc).__name__}: {exc}"
                     ) from exc
