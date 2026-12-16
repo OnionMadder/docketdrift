@@ -70,6 +70,38 @@ case "$TAGOUT" in
     *) echo "[$(stamp)] explore tags (rc=$TAGRC): $(echo "$TAGOUT" | tail -2 | tr '\n' ' ')" ;;
 esac
 
+# Judge spans (2026-12-15). Scraped MN/NH opinions get their votes days
+# after the weekly full refresh in cron-ingest.sh, so judge pages showed a
+# "last voted" date up to a week old. This WIDENS spans from votes newer
+# than .span_cursor (a panelvote pk), on its own cursor because votes can
+# land after the derive cursor has moved. A missing cursor starts at the
+# newest vote (the weekly full refresh covers everything before it). It
+# never shrinks a span: removals and moves wait for the weekly refresh.
+SPAN_CURSOR="$BASE/.span_cursor"
+SFROM=$(cat "$SPAN_CURSOR" 2>/dev/null)
+case "$SFROM" in
+    ''|*[!0-9]*)
+        SFROM=$("$PY" -c "
+import django, os
+os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'docketdrift_site.settings')
+django.setup()
+from opinions.models import PanelVote
+print(PanelVote.objects.order_by('-pk').values_list('pk', flat=True).first() or 0)
+" 2>/dev/null)
+        case "$SFROM" in ''|*[!0-9]*) SFROM="" ;; *) echo "$SFROM" > "$SPAN_CURSOR" ;; esac
+        ;;
+esac
+if [ -n "$SFROM" ]; then
+    SPANOUT=$("$PY" manage.py backfill_judge_spans --since-vote-id "$SFROM" 2>&1)
+    SNEW=$(echo "$SPANOUT" | sed -n 's/.*vote cursor: \([0-9][0-9]*\)$/\1/p' | tail -1)
+    if [ -n "$SNEW" ]; then
+        [ "$SNEW" != "$SFROM" ] && echo "$SNEW" > "$SPAN_CURSOR" \
+            && echo "[$(stamp)] judge spans: $(echo "$SPANOUT" | tail -1)"
+    else
+        echo "[$(stamp)] judge spans FAILED (cursor held at $SFROM): $(echo "$SPANOUT" | tail -2 | tr '\n' ' ')"
+    fi
+fi
+
 FROM=$(cat "$CURSOR" 2>/dev/null)
 case "$FROM" in
     ''|*[!0-9]*)

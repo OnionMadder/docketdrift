@@ -1445,3 +1445,35 @@ class ExploreTagCountingTests(SimpleTestCase):
     def test_sizing_empty(self):
         from opinions.context_processors import size_tag_counts
         self.assertEqual(size_tag_counts({}), [])
+
+
+class JudgeSpanWideningTests(SimpleTestCase):
+    """Incremental span refresh run by derive_tick (2026-12-15)."""
+
+    def _widen(self, spans, pairs):
+        from opinions.management.commands.backfill_judge_spans import widen_spans
+        return widen_spans(spans, pairs)
+
+    def test_new_vote_extends_last_date(self):
+        import datetime as dt
+        d = dt.date
+        out = self._widen({1: (d(2020, 1, 1), d(2026, 12, 7))},
+                          [(1, d(2026, 12, 14))])
+        self.assertEqual(out[1], (d(2020, 1, 1), d(2026, 12, 14)))
+
+    def test_never_shrinks(self):
+        import datetime as dt
+        d = dt.date
+        out = self._widen({1: (d(2020, 1, 1), d(2026, 12, 7))},
+                          [(1, d(2023, 5, 5))])
+        self.assertEqual(out[1], (d(2020, 1, 1), d(2026, 12, 7)))
+
+    def test_judge_without_votes_takes_the_date(self):
+        import datetime as dt
+        d = dt.date
+        out = self._widen({2: (None, None)}, [(2, d(2026, 1, 2)), (2, d(2025, 3, 4))])
+        self.assertEqual(out[2], (d(2025, 3, 4), d(2026, 1, 2)))
+
+    def test_missing_release_date_ignored(self):
+        out = self._widen({}, [(3, None)])
+        self.assertEqual(out[3], (None, None))

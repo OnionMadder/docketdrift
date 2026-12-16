@@ -55,12 +55,25 @@ class Command(BaseCommand):
             action="store_true",
             help="Report what would change; write nothing.",
         )
+        parser.add_argument(
+            "--since-vote-id",
+            type=int,
+            default=None,
+            help="Incremental mode: only WIDEN spans using panel votes with "
+                 "id > N (a cursor kept by derive_tick.sh). Ends with "
+                 "'vote cursor: M'. Cannot shrink a span, so vote removals "
+                 "and moves wait for the weekly full refresh.",
+        )
 
-    def handle(self, *args, state, dry_run, **options):
+    def handle(self, *args, state, dry_run, since_vote_id=None, **options):
         # Batch work: lift the web-request statement cap (CLAUDE.md gotcha).
         if connection.vendor == "mysql":
             with connection.cursor() as cur:
                 cur.execute("SET SESSION max_statement_time = 0")
+
+        if since_vote_id is not None:
+            self._incremental(since_vote_id, dry_run)
+            return
 
         states = (
             list(State.objects.filter(code=state.upper()))
@@ -114,3 +127,61 @@ class Command(BaseCommand):
             f"\n{grand_changed} of {grand_total} judge span(s) refreshed."
             + ("  (DRY RUN -- nothing saved)" if dry_run else "")
         ))
+
+    def _incremental(self, since_vote_id, dry_run):
+        """Widen spans from votes newer than the cursor (2026-12-15).
+
+        Scraped MN/NH opinions get their votes days after the weekly full
+        refresh, so judge pages showed a "last voted" date up to a week old.
+        The full pass costs ~4.3 min; this reads only the new votes (a PK
+        range on panelvote plus one indexed opinion lookup each), so the
+        10-minute derive tick can afford it.
+        """
+        new = list(
+            PanelVote.objects.filter(id__gt=since_vote_id)
+            .order_by("id")
+            .values_list("id", "judge_id", "opinion__release_date")
+        )
+        if not new:
+            self.stdout.write(f"0 new votes; vote cursor: {since_vote_id}")
+            return
+        spans = widen_spans({}, ((j, d) for _, j, d in new))
+        judges = list(Judge.objects.filter(id__in=list(spans)).only(
+            "id", "first_vote_date", "last_vote_date"
+        ))
+        current = {j.id: (j.first_vote_date, j.last_vote_date) for j in judges}
+        merged = widen_spans(
+            {jid: current[jid] for jid in current},
+            ((jid, d) for jid, (lo, hi) in spans.items() for d in (lo, hi)),
+        )
+        changed = []
+        for j in judges:
+            if merged[j.id] != current[j.id]:
+                j.first_vote_date, j.last_vote_date = merged[j.id]
+                changed.append(j)
+        if changed and not dry_run:
+            Judge.objects.bulk_update(
+                changed, ["first_vote_date", "last_vote_date"], batch_size=200
+            )
+        self.stdout.write(
+            f"{len(new)} new votes, {len(judges)} judges, {len(changed)} "
+            f"span(s) widened{' [dry-run]' if dry_run else ''}; "
+            f"vote cursor: {new[-1][0]}"
+        )
+
+
+def widen_spans(spans, judge_dates):
+    """Fold (judge_id, date) pairs into {judge_id: (first, last)}.
+
+    A None date (an opinion with no release_date) is ignored, and a None
+    first/last in ``spans`` (a judge with no votes yet) takes the date.
+    """
+    out = dict(spans)
+    for jid, d in judge_dates:
+        if d is None:
+            out.setdefault(jid, (None, None))
+            continue
+        lo, hi = out.get(jid, (None, None))
+        out[jid] = (d if lo is None or d < lo else lo,
+                    d if hi is None or d > hi else hi)
+    return out
