@@ -1532,3 +1532,33 @@ class CourtListenerErrorKindTests(SimpleTestCase):
         client, _ = self._client([(503,)])
         with self.assertRaises(CourtListenerTransientError):
             client.fetch_docket(1)
+
+
+class LaFirstCircuitMcPanelTests(SimpleTestCase):
+    """'BEFORE : McCLENDON, C.J., ...' dropped the whole panel (2026-12-16)."""
+
+    def _panel(self, text):
+        from opinions.parsing.la import LouisianaParser
+        return LouisianaParser().parse(text).panel
+
+    def test_mc_chief_judge_keeps_whole_panel(self):
+        text = ("STATE OF LOUISIANA\nCOURT OF APPEAL\nFIRST CIRCUIT\n\n"
+                "NO. 2026 CW 1285\n\nJohn Doe v. Acme Co.\n\n"
+                "In re: Acme Co., applying for supervisory writs, 19th "
+                "Judicial District Court, Parish of East Baton Rouge, "
+                "No. 753560.\n\nBEFORE : McCLENDON, C.J., WOLFE, GREENE, "
+                "STROMBERG AND BALFOUR, JJ.\n\nWRIT DENIED.\n")
+        panel = [p.upper() for p in self._panel(text)]
+        for name in ("MCCLENDON", "WOLFE", "GREENE", "STROMBERG", "BALFOUR"):
+            self.assertIn(name, panel)
+        self.assertNotIn("C", panel)
+
+    def test_plain_panel_unchanged(self):
+        from opinions.parsing.la import COA_BEFORE_RE
+        m = COA_BEFORE_RE.search("BEFORE : WOLFE, STROMBERG, AND BALFOUR, JJ.\n")
+        self.assertEqual(m.group(1), "WOLFE, STROMBERG, AND BALFOUR,")
+
+    def test_lowercase_prose_does_not_enter(self):
+        from opinions.parsing.la import COA_BEFORE_RE
+        m = COA_BEFORE_RE.search("BEFORE : WOLFE, Mcdonald said, JJ.\n")
+        self.assertIsNone(m)

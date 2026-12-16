@@ -683,8 +683,16 @@ COA_BEFORE_JUDGES_HON_RE = re.compile(
 # panel at all for every wrapped line (part of the 83%-authorless-panel
 # stat). Lowercase body text ends the class, so the capture can't run
 # into prose; the ", J{1,2}." terminator anchors the backtrack.
+#
+# (?:Ma?c(?=[A-Z])) -- "McCLENDON, C.J." carries an internal lowercase
+# letter, and the all-caps class made the WHOLE panel fail to match: every
+# First Circuit ruling Chief Judge McClendon presided over lost all of its
+# votes (195 of 197 since 2025-11, found 2026-12-16 by the roster probe).
+# The lowercase is allowed ONLY as Mc/Mac directly before a capital, so
+# prose still ends the class. Same fix the titlecase path got 2026-08-25.
 COA_BEFORE_RE = re.compile(
-    r"BEFORE\s*:\s*([A-Z][A-Z, .'\-\n]{0,300}),?\s+J{1,2}\s*\.",
+    r"BEFORE\s*:\s*((?:Ma?c(?=[A-Z])|[A-Z])"
+    r"(?:Ma?c(?=[A-Z])|[A-Z, .'\-\n]){0,300}),?\s+J{1,2}\s*\.",
     re.MULTILINE)
 
 # Reporter-era variant: "Before LEAR, CARTER and LANIER, JJ." --
