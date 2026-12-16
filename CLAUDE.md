@@ -137,8 +137,9 @@ A figure that cannot be right is the cheapest defect detector here.
    (`#:~:text=Judge%20Lacey%20S.%20Gard`) that scrolls to the judge's
    tile. The court's list matched our nine seated judges exactly. **The
    new page DOES publish portraits for all nine** (`images/judges/
-   judge<Name>.webp`), including O'Neil and Kelly, who still show
-   monograms -- whether those count as court-supplied is Onion's call.
+   judge<Name>.webp`). O'Neil's and Kelly's (previously monograms) were
+   added 2026-12-16 with Onion's approval, 600px, NO credit line (the
+   court published them; it did not send them to us).
    Division One is done except Jacobs (HR still looking) and larger
    Howe/Cattani files.
 6. **Whole-site freezes of 3-5s recur in bursts** (~11-13% of the bad
@@ -425,7 +426,8 @@ appointment article pictures the governor beside the judge. Rule now:
 not yet available"). Division One HR has now supplied 16 of 17 (Jacobs's
 digital file is lost; HR confirmed our image is him). Howe's and
 Cattani's arrived 240x359 and are deliberately not upscaled. Division
-Two: none court-supplied yet; O'Neil and Kelly are monograms.
+Two: none court-supplied; O'Neil and Kelly now use the portraits on
+the court's own site (2026-12-16, Onion's call), no credit line.
 
 ### Gotchas met today
 
@@ -3726,7 +3728,7 @@ problem the 2026-08-02 audit was cleaning up.)
 | State | Subdomain | Opinions | Newest | Cite | Notes |
 |---|---|---|---|---|---|
 | MN (flagship) | `mn.docketdrift.com` | 69,779 | 2026-09-14 | 80% | disp 97%; CONTINUOUS 2015–2026. **10,420 captions repaired 2026-09-14** — see that session block |
-| AZ (live) | `az.docketdrift.com` | 37,900 | 2026-09-17 | 75% | disp 64%; COA Div One/Two split. **Div One: 17 seated, 16/17 portraits court-supplied** (Jacobs's file lost at the court; HR confirmed ours is him). Div Two: 0 court-supplied, O'Neil/Kelly show the initials monogram; its site moves Oct 16-19 (repoint 9 bio links). Dates/precision sourced from the courts' bios 2026-10-05 |
+| AZ (live) | `az.docketdrift.com` | 37,900 | 2026-09-17 | 75% | disp 64%; COA Div One/Two split. **Div One: 17 seated, 16/17 portraits court-supplied** (Jacobs's file lost at the court; HR confirmed ours is him). Div Two: 0 court-supplied, O'Neil/Kelly use the court site's portraits (2026-12-16); its site moves Oct 16-19 (repoint 9 bio links). Dates/precision sourced from the courts' bios 2026-10-05 |
 | NH (live) | `nh.docketdrift.com` | 20,686 | 2026-09-03 | 90% | disp 78%; roster FINISHED 2026-08-23 (5 seated, 30 RETIRED, slugs fixed w/ 301s). A quiet NH is usually the court, not a broken pipeline — check CL first |
 | LA (LIVE 2026-08-25) | `la.docketdrift.com` | 351,736 | 2026-09-18 | 90% | Largest corpus, 1809–present, Supreme + all 5 COA circuits. **lasc.org backfill DONE 2026-08-28** (~10.3K opinions; 2021/2022 went 0 → ~1,800 each). Embed 100% of in-scope (1980+); the ~111K "pending" are deliberate pre-1980 out-of-scope rows. Tags 81,222. Gaps DISCLOSED on /about/#coverage-gaps — do not remove |
 
