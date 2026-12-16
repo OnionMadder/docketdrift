@@ -130,11 +130,17 @@ A figure that cannot be right is the cheapest defect detector here.
 4. ~~**Finish the LA judge re-sweep and restore Guidry's date**~~ ✅ DONE
    (see the 2026-09-26 block). Re-running the roster probe on all four
    states is still worth doing.
-5. **AZ Division Two after its website move (Oct 16-19, 2026):** repoint
-   the nine Div 2 "Official bio" links, check the new site for judge
-   photos (O'Neil and Kelly show monograms), and if there are none, ask
-   Lisa Howell / Mac McCallum for the official set. Division One is done
-   except Jacobs (HR still looking) and larger Howe/Cattani files.
+5. **AZ Division Two after its website move (Oct 16-19, 2026):** bio
+   links ✅ DONE 2026-12-16. The new site has NO per-judge pages (the old
+   `judgeBios.cfm?judge=X` links 301'd to one list page); all bios are
+   pop-ups on `JudgesAndStaff.php`, so each link is a text fragment
+   (`#:~:text=Judge%20Lacey%20S.%20Gard`) that scrolls to the judge's
+   tile. The court's list matched our nine seated judges exactly. **The
+   new page DOES publish portraits for all nine** (`images/judges/
+   judge<Name>.webp`), including O'Neil and Kelly, who still show
+   monograms -- whether those count as court-supplied is Onion's call.
+   Division One is done except Jacobs (HR still looking) and larger
+   Howe/Cattani files.
 6. **Whole-site freezes of 3-5s recur in bursts** (~11-13% of the bad
    stretches on 10-05, ~4% on 10-11), cause unidentified. Method and
    next step in the 2026-10-05 block.
