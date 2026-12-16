@@ -119,6 +119,13 @@ class Command(BaseCommand):
                 f"No Court row with courtlistener_id={courtlistener_id!r}. "
                 "Add a data migration to seed it first."
             )
+        # Sibling courts of the same state: LA's five circuits and AZ's two
+        # divisions all arrive down one CL feed and are re-homed after
+        # ingest. Pre-resolved so the re-homed lookup below needs no join.
+        sibling_court_ids = list(
+            Court.objects.filter(state_id=court.state_id)
+            .exclude(pk=court.pk).values_list("id", flat=True)
+        )
 
         if since:
             since_date = parse_date(since)
@@ -287,8 +294,28 @@ class Command(BaseCommand):
                             # newer document's raw_text/title/etc --
                             # different loss mode than ingest_pdfs's
                             # SKIP, same root cause.
+                            # A cluster already re-homed to a sibling court
+                            # (LA circuit / AZ division) is updated THERE.
+                            # Keyed on the landing court alone, the weekly
+                            # re-listing re-created it on the landing court
+                            # (found 2026-12-16: 26-C-513 and 26-C-510 held
+                            # twice, and the duplicate then crashed
+                            # assign_la_circuits, so nothing re-homed for
+                            # six weeks).
+                            write_court_id = court.pk
+                            if sibling_court_ids:
+                                rehomed = (
+                                    Opinion.objects.filter(
+                                        courtlistener_id=str(cluster_id),
+                                        court_id__in=sibling_court_ids,
+                                        case_number=case_number,
+                                        release_date=parsed_date,
+                                    ).values_list("court_id", flat=True).first()
+                                )
+                                if rehomed:
+                                    write_court_id = rehomed
                             _, created = Opinion.objects.update_or_create(
-                                court=court,
+                                court_id=write_court_id,
                                 case_number=case_number,
                                 release_date=parsed_date,
                                 defaults={

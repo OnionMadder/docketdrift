@@ -30,6 +30,7 @@ from collections import Counter
 from django.core.management.base import BaseCommand
 from django.db import connection
 
+from opinions.rehome import split_collisions
 from opinions.models import Court, Judge, Opinion, PanelVote
 
 _LEAD_NO = re.compile(r"^N[Oo][Ss]?\.?\s*")
@@ -179,6 +180,16 @@ class Command(BaseCommand):
     def _move(self, moves, target_court_id):
         """Move opinions to target_court_id, updating the slim embedding table
         (clustered on court_id) in the same pass. Chunked."""
+        if not moves:
+            return
+        movable, collisions = split_collisions([m[0] for m in moves], target_court_id)
+        for oid, existing, cn, rd in collisions:
+            self.stdout.write(self.style.WARNING(
+                f"  HELD id={oid} {cn!r} {rd}: target court already holds "
+                f"id={existing} with the same docket and date (duplicate; "
+                f"resolve by hand)"))
+        keep = set(movable)
+        moves = [m for m in moves if m[0] in keep]
         if not moves:
             return
         ids = [m[0] for m in moves]

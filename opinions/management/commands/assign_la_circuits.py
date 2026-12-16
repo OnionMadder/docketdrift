@@ -48,6 +48,7 @@ from django.core.management.base import BaseCommand
 from django.db import connection
 from django.db.models.functions import Substr
 
+from opinions.rehome import split_collisions
 from opinions.models import Court, Opinion
 
 
@@ -511,8 +512,7 @@ class Command(BaseCommand):
         moved = 0
         for src_id, by_target in moves.items():
             for target_id, oids in by_target.items():
-                self._move(oids, src_id, target_id, chunk_size)
-                moved += len(oids)
+                moved += self._move(oids, src_id, target_id, chunk_size)
 
         # --- verify + summarize -------------------------------------------
         self.stdout.write("\n=== per-circuit opinion counts (post-apply) ===")
@@ -528,11 +528,19 @@ class Command(BaseCommand):
         ))
 
     def _move(self, opinion_ids: list[int], src_court_id: int,
-              target_court_id: int, chunk_size: int) -> None:
+              target_court_id: int, chunk_size: int) -> int:
         """Move opinions to target_court_id, updating the slim embedding
         table (clustered on court_id) in lockstep. Chunked."""
         if not opinion_ids:
-            return
+            return 0
+        opinion_ids, collisions = split_collisions(opinion_ids, target_court_id)
+        for oid, existing, cn, rd in collisions:
+            self.stdout.write(self.style.WARNING(
+                f"  HELD id={oid} {cn!r} {rd}: target court already holds "
+                f"id={existing} with the same docket and date (duplicate; "
+                f"resolve by hand)"))
+        if not opinion_ids:
+            return 0
 
         # Main opinion table
         for i in range(0, len(opinion_ids), chunk_size):
@@ -545,7 +553,7 @@ class Command(BaseCommand):
         # 128K+ table. Same pattern documented in CLAUDE.md's "One
         # non-covered column beside a court_id filter" gotcha.
         if connection.vendor != "mysql":
-            return
+            return len(opinion_ids)
         with connection.cursor() as cur:
             for i in range(0, len(opinion_ids), chunk_size):
                 chunk = opinion_ids[i:i + chunk_size]
@@ -555,3 +563,4 @@ class Command(BaseCommand):
                     f"WHERE court_id=%s AND opinion_id IN ({placeholders})",
                     [target_court_id, src_court_id, *chunk],
                 )
+        return len(opinion_ids)

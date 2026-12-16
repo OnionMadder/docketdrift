@@ -154,6 +154,24 @@ step() {
     rm -f /tmp/derive_step.$$
 }
 
+# Re-home LA circuits / AZ divisions (2026-12-16). Both arrive down one CL
+# feed and land on the court that owns the CL id. cron-ingest.sh re-homes
+# right after its ingest, but that ingest is often killed at the ~10-minute
+# cull under CL throttling, and for six weeks (Nov-Dec 2026) 73 LA opinions
+# sat on the First Circuit, leaving the 2nd-5th Circuit benches looking
+# silent on /current-judges/. Idempotent and ~1-2s, so it runs whenever new
+# opinions arrive. Logged, but a failure does not hold the derive cursor:
+# the next tick with new work retries it.
+REHOME_SINCE=$(date -v-60d +%Y-%m-%d)
+for cmd in "assign_la_circuits --apply --since $REHOME_SINCE --max-runtime 120" \
+           "assign_az_divisions --apply"; do
+    if OUT=$("$PY" manage.py $cmd 2>&1); then
+        echo "  rehome ${cmd%% *}: $(echo "$OUT" | grep -E 'HELD|APPLIED' | tr '\n' ' ')"
+    else
+        echo "!!! rehome FAILED: $cmd"; echo "$OUT" | tail -3
+    fi
+done
+
 for st in $STATES; do
     step "$PY" manage.py extract_statutes --state "$st" --min-id "$FROM"
     step "$PY" manage.py extract_citations --state "$st" --min-id "$FROM" \
