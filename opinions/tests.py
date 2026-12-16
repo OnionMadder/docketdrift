@@ -1562,3 +1562,63 @@ class LaFirstCircuitMcPanelTests(SimpleTestCase):
         from opinions.parsing.la import COA_BEFORE_RE
         m = COA_BEFORE_RE.search("BEFORE : WOLFE, Mcdonald said, JJ.\n")
         self.assertIsNone(m)
+
+
+class LaFirstCircuitAuthorLineTests(SimpleTestCase):
+    """First Circuit author lines were never read (2026-12-16)."""
+
+    HEAD = ("STATE OF LOUISIANA\nCOURT OF APPEAL\nFIRST CIRCUIT\n\n"
+            "NUMBER 2021 CA 1442\n\nJane Roe v. Acme Co.\n\n"
+            "On Appeal from the 19th Judicial District Court\n\n")
+
+    def _parse(self, body):
+        from opinions.parsing.la import LouisianaParser
+        return LouisianaParser().parse(self.HEAD + body)
+
+    def test_author_line_after_panel(self):
+        r = self._parse("BEFORE: GUIDRY, WELCH, AND THERIOT, JJ.\n\n"
+                        "WELCH, J.\n\nIn this workers' compensation dispute ...")
+        self.assertEqual(r.author, "Welch, Judge")
+
+    def test_mc_author(self):
+        r = self._parse("BEFORE: McCLENDON, WELCH, AND THERIOT, JJ.\n\n"
+                        "McCLENDON, J.\n\nIn this personal injury suit ...")
+        self.assertEqual(r.author.lower(), "mcclendon, judge")
+
+    def test_dissent_line_is_not_author(self):
+        r = self._parse("BEFORE: GUIDRY, WELCH, AND THERIOT, JJ.\n\n"
+                        "WRIT DENIED.\n\nWELCH, J., dissents and assigns reasons.\n")
+        self.assertIsNone(r.author)
+
+    def test_name_off_panel_is_not_author(self):
+        r = self._parse("BEFORE: GUIDRY, WELCH, AND THERIOT, JJ.\n\n"
+                        "As the court said in Smith,\nDENNIS, J.\nwrote ...")
+        self.assertIsNone(r.author)
+
+
+class LaFirstCircuitBeforeColonTests(SimpleTestCase):
+    """'Before: X, Y, and Z, JJ. Y, J.' gave no panel and no author (2026-12-16)."""
+
+    HEAD = ("STATE OF LOUISIANA\nCOURT OF APPEAL\nFIRST CIRCUIT\n\n"
+            "NO. 2004 CA 0318\n\n")
+
+    def _parse(self, body):
+        from opinions.parsing.la import LouisianaParser
+        return LouisianaParser().parse(self.HEAD + body)
+
+    def test_flattened_panel_and_inline_author(self):
+        r = self._parse("Before: GUIDRY, GAIDRY, and McCLENDON, JJ. GAIDRY, J. "
+                        "Appellant appeals the dismissal of his suit.")
+        self.assertEqual([p.lower() for p in r.panel],
+                         ["guidry", "gaidry", "mcclendon"])
+        self.assertEqual(r.author, "Gaidry, Judge")
+
+    def test_inline_vote_line_is_not_author(self):
+        r = self._parse("Before: GUIDRY, GAIDRY, and McCLENDON, JJ. "
+                        "GAIDRY, J. would grant the writ.")
+        self.assertIsNone(r.author)
+
+    def test_pro_tem_line_is_not_author(self):
+        r = self._parse("BEFORE: GUIDRY, WELCH, AND THERIOT, JJ.\n\n"
+                        "THERIOT, J. Pro Tem.\n\nWRIT DENIED.")
+        self.assertIsNone(r.author)

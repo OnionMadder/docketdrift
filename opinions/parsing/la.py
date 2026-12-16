@@ -695,6 +695,22 @@ COA_BEFORE_RE = re.compile(
     r"(?:Ma?c(?=[A-Z])|[A-Z, .'\-\n]){0,300}),?\s+J{1,2}\s*\.",
     re.MULTILINE)
 
+# COA 1st Circuit author line: the authoring judge's surname on its own
+# line after the BEFORE panel, then the opinion body ("WELCH, J." / "PARRO,
+# J. An adult offender ..."). Never extracted before 2026-12-16, so First
+# Circuit opinions recorded every panelist as JOINING: 1 author vote across
+# 94 author lines in a 1,500-opinion sample. Only accepted for a surname
+# already on the parsed panel (a cited case's "SMITH, J." can never become
+# the author), and never when "J." is followed by a comma or by
+# concur/dissent wording ("WELCH, J., dissents and assigns reasons.").
+_AUTHOR_TAIL = (r"(?:Ma?c(?=[A-Z]))?[A-Z][A-Z'\-]{2,}),\s*(?:C\.\s?J|J)\s*\."
+                r"(?![ \t]*,)(?![ \t]*(?i:concur|dissent|additionally|would"
+                r"|pro\s*tem|ad\s*hoc|recus|agree|vote))")
+COA_AUTHOR_LINE_RE = re.compile(r"^[ \t]*(" + _AUTHOR_TAIL, re.MULTILINE)
+# Same, directly after the panel's "JJ." on a flattened line:
+# "Before: GUIDRY, GAIDRY, and McCLENDON, JJ. GAIDRY, J. Appellant ..."
+COA_AUTHOR_INLINE_RE = re.compile(r"[ \t]*(" + _AUTHOR_TAIL)
+
 # Reporter-era variant: "Before LEAR, CARTER and LANIER, JJ." --
 # titlecase "Before", no colon, lowercase "and", names ALL-CAPS, often
 # mid-line in flowing text. Two terminators, tried in order: the
@@ -703,10 +719,14 @@ COA_BEFORE_RE = re.compile(
 # single "J." (one-judge writ panels). The consumer keeps only
 # ALL-CAPS tokens >=3 chars, so lowercase prose, titlecase attorney
 # names, and the "and" connective can never enter the panel.
+# The colon is optional: First Circuit opinions of ~1995-2009 write
+# "Before: GUIDRY, GAIDRY, and McCLENDON, JJ." on one flattened line, which
+# neither this (no colon allowed) nor the all-caps BEFORE regex matched --
+# ~7% of First Circuit opinions carried NO panel (found 2026-12-16).
 BEFORE_TITLECASE_JJ_RE = re.compile(
-    r"\bBefore\s+([A-Z][^\n]{0,200}?),?\s+JJ\s*\.")
+    r"\bBefore(?:\s*:)?\s+([A-Z][^\n]{0,200}?),?\s+JJ\s*\.")
 BEFORE_TITLECASE_J_RE = re.compile(
-    r"\bBefore\s+([A-Z][^\n]{0,120}?),?\s+J\s*\.")
+    r"\bBefore(?:\s*:)?\s+([A-Z][^\n]{0,120}?),?\s+J\s*\.")
 
 # Role/marker tokens that ride inside panel name lists and must never
 # become judges: "WHIPPLE, C. J., PENZATO" carries the Chief Judge
@@ -1309,6 +1329,30 @@ class LouisianaParser(StateParser):
                         surname = _titlecase_caps(tok)
                         if surname and surname not in panel:
                             panel.append(surname)
+        # 1st Cir author line, only when no other path found an author.
+        if is_coa and panel and not result.author:
+            on_panel = {p.lower() for p in panel}
+            bm = (COA_BEFORE_RE.search(raw_text[:6000])
+                  or BEFORE_TITLECASE_JJ_RE.search(raw_text[:8000])
+                  or BEFORE_TITLECASE_J_RE.search(raw_text[:8000]))
+            cands = []
+            if bm:
+                im = COA_AUTHOR_INLINE_RE.match(raw_text, bm.end())
+                if im:
+                    cands.append(im)
+            # Line scan from the START of the panel line: COA_BEFORE_RE's
+            # greedy capture runs on through an author line that follows
+            # directly, and the panel line itself can't match ("JJ.",
+            # "C.J.,").
+            start = bm.start() if bm else 0
+            cands.extend(COA_AUTHOR_LINE_RE.finditer(
+                raw_text[start:start + 8000]))
+            for am in cands:
+                name = _space_name_particles(am.group(1))
+                if name.lower() in on_panel or _titlecase_caps(name).lower() in on_panel:
+                    result.author = f"{_titlecase_caps(name)}, Judge"
+                    result.confidence["author"] = 0.8
+                    break
         result.panel = panel
         if panel:
             result.confidence["panel"] = 0.8
